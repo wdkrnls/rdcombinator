@@ -1,0 +1,33 @@
+Package: rdcombinator
+Type: Package
+Title: Abstract combinators for summarizing rooted directed acyclic networks
+Version: 0.2.0
+Author: Kyle Andrews <kcandrews@dow.com>
+Maintainer: Kyle Andrews <kyle.c.andrews@gmail.com>
+Description: Rooted DAG combinators for abstract summarizations of hierarchical data sets
+License: GPL (>= 3)
+Copyright: Kyle Andrews (2025)
+Imports:
+  tibble,
+  rlang,
+  purrr,
+  stringr,
+  tidyr,
+  igraph,
+  dplyr,
+  treemap,
+  data.tree,
+  magrittr,
+  grDevices,
+  methods,
+  stats,
+  graphics
+Suggests:
+  knitr,
+  rmarkdown,
+  testthat (>= 3.0.0)
+Encoding: UTF-8
+LazyData: true
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Config/roxygen2/version: 8.0.0

@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "rdcombinator: Abstract Combinators for Summarizing Rooted Directed Acyclic Networks"
+abstract: "Rooted DAG combinators for abstract summarizations of hierarchical data sets."
+version: 0.2.0
+date-released: 2026-06-12
+license: GPL-3.0-or-later
+authors:
+  - family-names: Andrews
+    given-names: Kyle
+    email: kyle.c.andrews@gmail.com

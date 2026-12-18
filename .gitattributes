@@ -1,0 +1,12 @@
+docs/ export-ignore
+docs/** export-ignore
+doc/ export-ignore
+Meta/ export-ignore
+tests/testthat/results/** export-ignore
+Meta/** export-ignore
+*.Rd export-ignore
+*.Rhistory export-ignore
+*.Rproj export-ignore
+.Rproj.user/ export-ignore
+exec/tidy-search export-ignore
+*.png export-ignore

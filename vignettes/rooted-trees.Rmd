@@ -1,0 +1,294 @@
+---
+title: "Representing and manipulating rooted treelike objects using abstract procedures"
+author: "Kyle Andrews"
+date: "`r Sys.Date()`"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Representing and manipulating rooted treelike objects using abstract procedures}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+
+library(igraph)
+library(dplyr)
+library(rdcombinator)
+```
+
+Below we introduce the rooted treelike object as an interesting substrate for computation. These are directed acyclic graphs with the additional constraint that there is one and only one root. The root of these treelike objects can represent many systems, with the root node giving the final step in a purely agglomerative hierarchical process, where all connected nodes represent certain kinds of steps in some linear procedural process, while the edges represent the linear weightings.
+
+## Basic operations
+
+Below we give an introductory example for treelike objects.
+
+```{r}
+P = "{A{B{C}{D}}{E{F}}{G}}"
+```
+
+This is the textual serialization format for a rooted treelike object which specifies all the components necessary to make a tree. It does not include any other information about the numerical weightings of the tree components, only the network structure.
+
+```{r}
+T = import_tree(P)
+tree_plot(T)
+```
+
+The tree shown above gives A as connected B, E, and G in some unspecified weighting. B is itself connected to C and D in some unspecified proportion. E is essentially just another name for F in this example. However, the later edge weightings may be different. Rooted treelike objects make the assumption that there was no symmetry breaking transformation takes place which produces qualitatively different computations from an agglomerative hierarchical structure. This kind of structure is particularly effective for modeling file systems.
+
+Having gotten to a tree data structure the next thing we want to do, we might be interested in going in the opposite direction: exporting the tree data structure back into string format.
+
+```{r}
+O = export_tree(T)
+identical(P, O)
+```
+
+A rooted treelike object is just an igraph object, with full access to all the of the capabilities of the igraph system. This object is a little more abstract than a tree as far as igraph is concerned. However, in this case they are identical. That is not always the case as we will see later.
+
+```{r}
+identical(is_treelike(T), # rdcombinator
+          is_tree(T))     # igraph
+```
+
+Interior nodes are called branches and exterior nodes with no input edges are called leafs. Note that it is possible for interior nodes to converge while still being called a tree. Thus, this concept of a treelike object is a little broader than what might be naively assumed. An example of this is shown below a bit later in which the tree which will be stored in the variable `Q`. However, in the mean time I want to illustrate some of the operations that can be performed on a treelike object:
+
+```{r}
+message("The root of the tree is:")
+tree_root(T)
+message("The leaves of the tree are:")
+tree_leaf(T)
+message("The branches of the tree are:")
+tree_branch(T)
+```
+
+Often it is of interest to look at sub-trees of treelike objects. For example, consider only the first level of this tree:
+
+```{r}
+T |>
+  tree_subtree(depth = 1) |>
+  tree_plot()
+```
+
+It may also be of interest to examine the tree starting from another "root". This option makes it convenient to examine differences between whole trees and sub-trees, or functionals of such network objects.
+
+```{r}
+T |>
+  tree_subtree(root = "B") |>
+  tree_plot()
+```
+
+To use this command, it's really nice to know in advance that a tree has a particular root named ahead of time before trying to create the sub-tree. This can be found out via a built-in search interface.
+
+```{r}
+T |>
+  tree_has(name = "B")
+```
+
+The combination of these functions then allows for efficiently identification of sub-trees and computing descriptors from them.
+
+A practical challenge is that there is a bit of knotting in the treelike object which makes it appear to not be a tree. Note that both parent nodes `E` and `D` have a relationship with child node `F`. Yet, from a mathematical point of view there are still many operations which are preserved for this more general treelike object versus the regular tree igraph object.
+
+```{r}
+Q = "{A{B{C{H{F}}}{D{F}}}{E{F}}{G}}"
+S = import_tree(Q)
+tree_plot(S)
+```
+
+This object is clearly not a tree:
+
+```{r}
+is_tree(S)
+```
+
+However, it is treelike:
+
+```{r}
+is_treelike(S)
+```
+
+When you make your sub-tree, it better not be the case that any depth is greater than what was specified.
+
+```{r}
+S |>
+  tree_subtree(depth = 2) |>
+  tree_plot()
+```
+
+Note how this cuts off the `D->F` connection since it's depth is greater than 2.
+
+One way to assess the importance of a branch in a tree is to consider how many descendants it has. Since that number is specific to the particular rooted treelike object, we can divide by the total number to gain a perspective of importance relative to the total number of descendants.
+
+```{r}
+tddS = tree_descendant_distribution(S)
+barplot(rev(tddS), horiz = TRUE, ylab = "Branch")
+```
+
+In the plot above we see that `B` could be considered the most important branch since it connects to most of the underlying branches and leafs (other than the root of the tree itself). More advanced summaries, depend on having a means of adding attributes to trees to aggregate.
+
+## Alternative import mechanism for trees
+
+Trees can also be imported from data frames. Fundamentally, this happens through [igraph::graph_from_data_frame()]. The first two columns must correspond to parent and child node names with the remaining columns being assigned as edge attributes. Node attributes and edge attributes are assigned latter through `decorate_tree` and removed through [undecorate_tree()].
+
+## Assigning attributes
+
+There is a lot more you can do with treelike objects. One extremely flexible way to summarize a treelike object is there must be a way to assign attributes to its nodes, edges, and for the graph itself.
+
+Adding an attribute to the graph itself is trivial:
+
+```{r}
+T$name = "cool letters"
+```
+
+Added attributes to all the nodes is more challenging:
+
+```{r}
+tree_census(T)
+```
+
+By creating a table which refers to either the index or the reference, attributes of nodes could be added:
+
+```{r}
+desc = tibble(reference = LETTERS[1:7], 
+       description = c("The first letter of the alphabet", 
+                       "first consonant letter", 
+                       "curviest letter", 
+                       "smiley mouth letter", 
+                       "last of initially symmetric letters", 
+                       "first non-symmetric letter", 
+                       "second non-symmetric letter")) |>
+  print()
+```
+
+Wishful thinking demands that there be a function which takes such a data frame and the graph, to decorate it in a nice automagical fashion.
+
+```{r}
+T |>
+  decorate_tree(desc) |>
+  vertex_attr_names()
+```
+
+If `decorate_tree` is passed a data frame with a reference column along with another column corresponding to some new desired attribute, then it will decorate the nodes. If instead, `decorate_tree` is passed a data frame with `parent` and `child` column which is restricted to the corresponding node references, then it will decorate the corresponding edges of the tree. It does this because the order of the rows produced by the `tree_family` function defines the index of the edges.
+
+```{r}
+tree_family(T)
+```
+
+It is nice also to be able to remove attributes in the same way. The values are ignored. Only the reference and attributes are taken into account.
+
+```{r}
+T |>
+  decorate_tree(desc) |>
+  undecorate_tree(desc) |>
+  vertex_attr_names()
+```
+
+Often trees have numeric edge attributes between zero and one. These are often called weights. However, frequently these can be used to reflect component fractions.
+
+```{r}
+xcomp = tree_family(T) |>
+  mutate(fraction = c(0.1, 0.5, 0.4, 0.3, 0.7, 1)) |>
+  print()
+```
+
+Now this table can be used to decorate the tree.
+
+```{r}
+T |>
+  decorate_tree(xcomp) |>
+  tree_plot(edge_label = "fraction")
+```
+
+Once you have a tree that looks like that above, then you can summarize the fraction in terms of the leafs of the tree.
+
+```{r}
+T |>
+  decorate_tree(xcomp) |>
+  tree_root_aggregation("fraction")
+```
+
+And as was mentioned a bit earlier on, only a small change is needed to explore any sub-tree of this.
+
+```{r}
+T |>
+  tree_subtree(root = "B") |>
+  decorate_tree(xcomp) |>
+  tree_root_aggregation("fraction")
+```
+
+A common usage might be to create a network flow chart to track how mixed components propagate. The fraction column cannot be used directly because it doesn't pay attention to the upstream context of the flow. However, the helper functions `aggregate_totals` and `decorate_tree_flow_weights` can help quickly decorate a tree with the necessary information.
+
+```{r}
+T2 = T |>
+  decorate_tree(xcomp) %>%
+  decorate_tree(aggregate_totals(., part = "fraction")) |>
+  decorate_tree_flow_weights(weight_attrib = "weight", 
+                             edge_attrib   = "fraction", 
+                             node_attrib   = "total")
+
+tree_plot(T2, edge_label = "fraction", edge_width = "weight")
+```
+
+These kinds of flow charts are extremely informative, and reveal another opportunity for summarizing a treelike object. In the chart, only the two bottom paths (A-\>E-\>F and A-\>G) really contribute a lot to the tree, the top paths (A-\>B-\>\*) contribute very little. For complex trees, it could greatly simplify the interpretation if these paths could be filtered out. This can be accomplished with the `tree_filter` command.
+
+```{r}
+T2 |>
+  tree_filter(path_edges_all_above("weight", lower = 0.1)) |>
+  tree_plot(edge_label = "fraction", edge_width = "weight")
+```
+
+Sometimes it is interesting to ask for the opposite tree. Adding the `negate=TRUE` argument to `tree_filter` inverts the match.
+
+```{r}
+T2 %>%
+  tree_filter(path_edges_all_above("weight", lower = 0.1), negate = TRUE) |>
+  tree_plot(edge_label = "fraction", edge_width = "weight")
+```
+
+Another kind of filtering which is of interest involves ensuring that paths are only kept if they end in a final "leaf" having a certain property. For example, suppose the property "final" should be true.
+
+```{r}
+xfin = T |>
+  tree_census() |>
+  mutate(final = c(FALSE, FALSE, FALSE, TRUE, FALSE, FALSE, TRUE)) |>
+  print()
+```
+
+A different predicate function `path_has_distinct_leaf` can filter down to paths which end with nodes having the property final as true.
+
+```{r}
+example_color_function = function(x) {
+  ifelse(x, "indianred2", "lightblue")
+}
+T |>
+  decorate_tree(xfin) |>
+  tree_filter(path_has_distinct_leaf(quality = "final", setting = TRUE)) |>
+  tree_plot(node_color = "final", 
+            color_fun = example_color_function,
+            legend_placement = "topleft")
+```
+
+There are many more path predicate functions and it's easy to write your own.
+
+If you figure out an interesting one, please consider sharing the code so that everyone can benefit.
+
+# Tree Unions
+
+Often it makes sense to spread data out across multiple trees or even forests (networks with multiple trees inside them) because each separate tree can hold a different level of detail in terms of its nodes and attributes.
+
+The function `tree_combine` does this with general rooted trees.
+
+```{r}
+T3 = import_tree("{G{H}{I}{J}}")
+T4 = import_tree("{F{K}{L}}")
+tree_combine(T2, T3, T4) %>%
+  decorate_tree(tree_census(.) |>
+                  mutate(quality = ifelse(reference %in% c("H", "I", "J", "K", "L"), 
+                                          "new", "original"))) |>
+  tree_plot(node_color = "quality", 
+            color_fun = function(x) ifelse(x == "new", "cornflowerblue", "gold"))
+```
+
+
